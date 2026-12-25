@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const data = await loadTerm(session.access_token || 'public', session.sheetId, req.nextUrl.searchParams.get('sem') || undefined)
-  const records = (data?.records || []).filter(r => r.student_id === sid &&
+  const records = (data?.schoolRecords || []).filter(r => r.student_id === sid &&
     (session.role !== 'teacher' || (r.grade === session.grade && r.classroom === session.classroom)))
 
   const present = records.filter(r => r.status === 'มาเรียนปกติ').length

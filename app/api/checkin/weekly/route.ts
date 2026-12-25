@@ -15,6 +15,6 @@ export async function GET(req: Request) {
   const matches = (r: { student_id: string; grade: string; classroom: string }) =>
     session.role === 'admin' || (session.role === 'student' ? r.student_id === session.studentId
       : r.grade === session.grade && r.classroom === session.classroom)
-  const days = weeklyStats(data.records.filter(matches), data.students.filter(matches).length, data.term, data.day)
+  const days = weeklyStats(data.schoolRecords.filter(matches), data.students.filter(matches).length, data.term, data.day)
   return NextResponse.json({ days })
 }

@@ -206,10 +206,15 @@ export async function loadTerm(token: string, sheetId: string, requested?: strin
     getTermRecords(token, sheetId, term, today), getAllStudents(token, sheetId),
   ])
   const end = term.end < today ? term.end : today
-  const schoolDays = countSchoolDays(term.start, end, calendar.holidays, calendar.schoolOpenDays)
-  const latest = records.reduce((max, r) => r.timestamp.slice(0, 10) > max ? r.timestamp.slice(0, 10) : max, '')
+  const schedule = countSchoolDays(term.start, term.end, calendar.holidays, calendar.schoolOpenDays)
+  const schoolDays = schedule.filter(day => day <= end)
+  const scheduled = new Set(schoolDays)
+  const schoolRecords = records.filter(r => scheduled.has(r.timestamp.slice(0, 10)))
+  const recorded = new Set(schoolRecords.map(r => r.timestamp.slice(0, 10)))
+  const missingDays = schoolDays.filter(day => day < today && !recorded.has(day))
+  const latest = schoolRecords.reduce((max, r) => r.timestamp.slice(0, 10) > max ? r.timestamp.slice(0, 10) : max, '')
   const day = date || (end === today && today >= term.start ? today : latest || end)
-  return { term, today, end, day, records, students, schoolDays }
+  return { term, today, end, day, records, students, schoolDays, schoolRecords, missingDays, planned: schedule.length }
 }
 
 export function weeklyStats(records: CheckinRecord[], total: number, term: Term, day: string) {

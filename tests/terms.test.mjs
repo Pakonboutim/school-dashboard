@@ -8,11 +8,11 @@ const rows = [
   ['2026-05-18', 'เปิดเทอม 1', 'semester_start', 'เทอม 1'],
   ['2026-10-12', 'ปิดเทอม 1', 'semester_end', 'เทอม 1'],
   ['2026-11-02', 'เปิดเทอม 2', 'semester_start', 'เทอม 2'],
-  ['2027-03-26', 'ปิดเทอม 2', 'semester_start', 'เทอม 2'],
+  ['2027-03-29', 'ปิดเทอม 2', 'semester_start', 'เทอม 2'],
 ]
 const { terms } = readCalendar(rows)
 test('closing label wins over an incorrect start type, even across years', () => {
-  assert.deepEqual(terms[1], { sem: 2, start: '2026-11-02', end: '2027-03-26' })
+  assert.deepEqual(terms[1], { sem: 2, start: '2026-11-02', end: '2027-03-29' })
   assert.equal(selectTerm(terms, '2027-01-03').sem, 2)
   assert.equal(selectTerm(terms, '2026-11-01').sem, 1)
   assert.equal(selectTerm(terms, '2026-11-02').sem, 2)

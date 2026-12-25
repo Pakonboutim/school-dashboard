@@ -61,8 +61,9 @@ export async function GET(req: NextRequest) {
 
   let rows: any[] = []
 
-  if (!records.length) {
-    // ไม่มีข้อมูลทั้งโรงเรียน ไม่สรุปว่าขาดทุกคน
+  const schoolDays = new Set(countSchoolDays(start, end, calendar.holidays, calendar.schoolOpenDays))
+  if (!records.length || !schoolDays.size) {
+    // ไม่สรุปการขาดเรียนในวันหยุดหรือวันที่ไม่มีบันทึกทั้งโรงเรียน
   } else if (type === 'absent') {
     // นักเรียนขาด = ไม่มี record เช้า
     const dates = [...new Set(records.map(r => r.timestamp.slice(0,10)))]
@@ -126,7 +127,6 @@ export async function GET(req: NextRequest) {
         })
       })
   } else if (isSummary) {
-    const schoolDays = new Set(countSchoolDays(start, end, calendar.holidays, calendar.schoolOpenDays))
     const totalDays = schoolDays.size
     const byStudent = new Map<string, typeof records>()
     for (const r of records) {

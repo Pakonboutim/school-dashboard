@@ -53,7 +53,7 @@ export default async function StudentPage({ searchParams }: { searchParams: { se
   return (
     <>
     <TermSwitch term={term} today={today} />
-    <StudentClient key={term.sem} current={today >= term.start && today <= term.end}
+    <StudentClient key={term.sem} current={days.has(today)}
       records={records}
       stats={{ present, late, leaveCount, absent, pct, total: schoolDays.length, scanned }}
       todayMorn={todayMorn || null}

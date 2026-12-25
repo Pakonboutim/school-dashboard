@@ -14,7 +14,7 @@ export async function GET() {
   if (!sheetId) return NextResponse.json({ error: 'ไม่พบ Sheet ID' }, { status: 400 })
   const today = getTodayThai()
   const data = await loadTerm(token, sheetId, undefined, today)
-  const checkins = (data?.records || []).filter(r => r.timestamp.startsWith(today))
+  const checkins = (data?.schoolRecords || []).filter(r => r.timestamp.startsWith(today))
   const students = data?.students || []
 
   // filter ตาม role

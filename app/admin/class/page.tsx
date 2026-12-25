@@ -30,7 +30,7 @@ export default async function ClassPage({
   let rooms: string[]  = []
 
   if (sheetId) {
-    const records = data.records.filter(r => r.timestamp.startsWith(day))
+    const records = data.schoolRecords.filter(r => r.timestamp.startsWith(day))
     grades = Array.from(new Set(students.map(s => s.grade))).sort()
     rooms  = Array.from(new Set(
       students.filter(s => !selGrade || s.grade === selGrade).map(s => s.classroom)

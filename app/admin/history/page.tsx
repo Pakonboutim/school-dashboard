@@ -61,7 +61,7 @@ export default async function HistoryPage({
     // ไม่สแกนเช้า = มี record กลับบ้าน แต่ไม่มี record เช้า (ไม่ใช่ขาด — มาโรงเรียนแล้ว)
     const noMorningScan = filtStu.filter(s => homeScanned.has(s.student_id) && !morningScanned.has(s.student_id))
     // ขาด = ไม่มี record ใดๆ เลยในวันนั้น
-    const absent = selected.length ? filtStu.filter(s => !scannedAtAll.has(s.student_id)) : []
+    const absent = selected.length && data.schoolDays.includes(selDate) ? filtStu.filter(s => !scannedAtAll.has(s.student_id)) : []
 
     dayRecords = [
       ...selected.map(r => ({
@@ -103,6 +103,9 @@ export default async function HistoryPage({
         <p style={{ color: '#8b949e', fontSize: 13, marginTop: 4 }}>เลือกวันที่ในเทอม {term.sem}</p>
       </div>
 
+      {!data.schoolDays.includes(selDate) && <p style={{ color: '#ffbf61', marginBottom: 12 }}>
+        วันหยุดตามปฏิทินโรงเรียน · แสดงเฉพาะรายการที่บันทึกไว้ ไม่นับในสถิติวันเรียน
+      </p>}
       <FilterBar sem={term.sem} minDate={term.start} maxDate={data.end} grades={grades} rooms={rooms} selGrade={selGrade} selRoom={selRoom} selDate={selDate} basePath="/admin/history" showDate={true} showGradeRoom={session.role !== 'teacher'} />
 
       {session.role !== 'teacher' && (!selGrade || !selRoom) ? (

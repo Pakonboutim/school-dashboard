@@ -20,7 +20,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
   const { term, today } = data
   const matches = (r: { grade: string; classroom: string }) => session.role !== 'teacher'
     || (r.grade === session.grade && r.classroom === session.classroom)
-  const records = data.records.filter(matches)
+  const records = data.schoolRecords.filter(matches)
+  const rawCount = data.records.filter(matches).length
   const classStudents = data.students.filter(matches)
   const day = today > term.end
     ? records.reduce((max, r) => r.timestamp.slice(0, 10) > max ? r.timestamp.slice(0, 10) : max, '') || data.day
@@ -37,7 +38,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
   const absentStudents = classStudents.filter(s => !scannedAtAll.has(s.student_id))
   const noMorningScanStu = classStudents.filter(s => homeIds.has(s.student_id) && !morningIds.has(s.student_id))
 
-  const summary = <TermSummary term={term} today={today} records={records} />
+  const summary = <TermSummary term={term} today={today} records={records} rawCount={rawCount}
+    elapsed={data.schoolDays.length} planned={data.planned} missingDays={data.missingDays} />
   if (!records.length) return <>{summary}<p style={{ color: '#b1bac4' }}>ยังไม่มีข้อมูลในเทอมนี้</p></>
 
   const statCards = [
@@ -63,7 +65,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
         {isToday && <ClientTime />}
       </div>
 
-      {!filtered.length && <p style={{ color: '#b1bac4' }}>ยังไม่มีข้อมูลเช็กชื่อของวันนี้</p>}
+      {!filtered.length && <p style={{ color: '#b1bac4' }}>{data.schoolDays.includes(day) ? 'ยังไม่มีข้อมูลเช็กชื่อของวันนี้' : 'วันนี้เป็นวันหยุดตามปฏิทินโรงเรียน'}</p>}
       {filtered.length > 0 && <>
       {/* Stats */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12, marginBottom: '1.5rem' }}>
