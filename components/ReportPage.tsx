@@ -1,8 +1,10 @@
 'use client'
 import { useState, useEffect } from 'react'
+import type { Term } from '@/lib/terms'
 import { useSession } from 'next-auth/react'
 
 const REPORT_TYPES = [
+  { key: 'semester', label: 'สรุปรายเทอม', desc: 'สรุปการเข้าเรียนรายคนตั้งแต่เปิดเทอม' },
   { key: 'absent',      label: '❌ นักเรียนขาดเรียน',        desc: 'รายชื่อนักเรียนที่ขาดเรียนในวันที่เลือก' },
   { key: 'not_home',    label: '🏠 ไม่สแกนกลับบ้าน',          desc: 'รายชื่อนักเรียนที่ยังไม่สแกนกลับบ้าน' },
   { key: 'late',        label: '⏰ มาสาย',                    desc: 'รายชื่อนักเรียนที่มาสาย' },
@@ -10,14 +12,13 @@ const REPORT_TYPES = [
   { key: 'monthly',     label: '📅 รายงานรายเดือน',            desc: 'สรุปการเข้าเรียนรายเดือน' },
 ]
 
-export default function ReportPage() {
+export default function ReportPage({ term, end }: { term: Term; end: string }) {
   const { data: session } = useSession()
   const isTeacher = session?.role === 'teacher'
-  const today = new Date(Date.now() + 7*60*60*1000).toISOString().slice(0,10)
 
-  const [reportType, setReportType] = useState('absent')
-  const [date, setDate]             = useState(today)
-  const [month, setMonth]           = useState(today.slice(0,7))
+  const [reportType, setReportType] = useState('semester')
+  const [date, setDate]             = useState(end)
+  const [month, setMonth]           = useState(end.slice(0,7))
   const [grades, setGrades]         = useState<string[]>([])
   const [rooms, setRooms]           = useState<string[]>([])
   const [selGrade, setSelGrade]     = useState(isTeacher ? session?.grade || '' : '')
@@ -45,39 +46,42 @@ export default function ReportPage() {
 
   // Preview
   useEffect(() => {
-    loadPreview()
+    const controller = new AbortController()
+    loadPreview(controller.signal)
+    return () => controller.abort()
   }, [reportType, date, month, selGrade, selRoom])
 
-  const loadPreview = async () => {
+  const loadPreview = async (signal: AbortSignal) => {
     setPreviewLoading(true)
     const params = new URLSearchParams({
-      type: reportType,
+      type: reportType, sem: String(term.sem),
       date: reportType === 'monthly' ? month + '-01' : date,
       grade: selGrade, classroom: selRoom || '',
     })
     try {
-      const res = await fetch(`/api/report/export?${params}&preview=1`)
+      const res = await fetch(`/api/report/export?${params}&preview=1`, { signal })
       const d   = await res.json()
-      setPreview(d.rows || [])
-    } catch { setPreview([]) }
-    finally { setPreviewLoading(false) }
+      if (!signal.aborted) setPreview(d.rows || [])
+    } catch { if (!signal.aborted) setPreview([]) }
+    finally { if (!signal.aborted) setPreviewLoading(false) }
   }
 
   const handleExport = async () => {
     setLoading(true)
     const params = new URLSearchParams({
-      type: reportType,
+      type: reportType, sem: String(term.sem),
       date: reportType === 'monthly' ? month + '-01' : date,
       grade: selGrade, classroom: selRoom || '',
     })
     try {
       const res  = await fetch(`/api/report/export?${params}`)
+      if (!res.ok) throw new Error()
       const blob = await res.blob()
       const url  = URL.createObjectURL(blob)
       const a    = document.createElement('a')
       a.href     = url
       const label = REPORT_TYPES.find(r => r.key === reportType)?.label || reportType
-      a.download = `${label}_${selGrade}${selRoom ? '_ห้อง'+selRoom : ''}_${date || month}.csv`
+      a.download = `${label}_${selGrade}${selRoom ? '_ห้อง'+selRoom : ''}_เทอม${term.sem}_${isMonthly ? month : reportType === 'semester' ? term.start + '_' + end : date}.csv`
       a.click(); URL.revokeObjectURL(url)
     } catch(e) { alert('เกิดข้อผิดพลาด') }
     finally { setLoading(false) }
@@ -120,15 +124,15 @@ export default function ReportPage() {
           {/* ตัวกรอง */}
           <div style={{ background: '#161b22', border: '1px solid #30363d', borderRadius: 12, padding: '1rem', display: 'flex', flexDirection: 'column', gap: 10 }}>
             {/* วันที่ / เดือน */}
-            <div>
+            {reportType !== 'semester' && <div>
               <label style={{ fontSize: 12, color: '#8b949e', display: 'block', marginBottom: 4 }}>
                 {isMonthly ? 'เดือน' : 'วันที่'}
               </label>
               {isMonthly
-                ? <input type="month" value={month} onChange={e => setMonth(e.target.value)} style={inp} />
-                : <input type="date" value={date} max={today} onChange={e => setDate(e.target.value)} style={inp} />
+                ? <input type="month" min={term.start.slice(0,7)} max={end.slice(0,7)} value={month} onChange={e => setMonth(e.target.value)} style={inp} />
+                : <input type="date" value={date} min={term.start} max={end} onChange={e => setDate(e.target.value)} style={inp} />
               }
-            </div>
+            </div>}
 
             {/* ชั้น */}
             {!isTeacher && (
@@ -171,7 +175,7 @@ export default function ReportPage() {
                 {REPORT_TYPES.find(r => r.key === reportType)?.label}
               </span>
               <span style={{ fontSize: 12, color: '#8b949e' }}>
-                {selGrade ? `${selGrade}${selRoom ? '/'+selRoom : ''}` : 'ทุกชั้น'} · {isMonthly ? month : date}
+                {selGrade ? `${selGrade}${selRoom ? '/'+selRoom : ''}` : 'ทุกชั้น'} · {reportType === 'semester' ? 'เทอม ' + term.sem : isMonthly ? month : date}
               </span>
             </div>
 

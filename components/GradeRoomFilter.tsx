@@ -2,6 +2,7 @@
 import { useRouter } from 'next/navigation'
 
 interface Props {
+  sem: number
   grades:    string[]
   rooms:     string[]
   selGrade:  string
@@ -9,7 +10,7 @@ interface Props {
   basePath:  string
 }
 
-export default function GradeRoomFilter({ grades, rooms, selGrade, selRoom, basePath }: Props) {
+export default function GradeRoomFilter({ sem, grades, rooms, selGrade, selRoom, basePath }: Props) {
   const router = useRouter()
 
   const sel = {
@@ -21,7 +22,7 @@ export default function GradeRoomFilter({ grades, rooms, selGrade, selRoom, base
   return (
     <div style={{ display: 'flex', gap: 12, marginBottom: '1.25rem' }}>
       <select value={selGrade}
-        onChange={e => router.push(`${basePath}?grade=${e.target.value}`)}
+        onChange={e => router.push(`${basePath}?sem=${sem}&grade=${e.target.value}`)}
         style={sel}>
         <option value="">ทุกชั้น</option>
         {grades.map(g => <option key={g} value={g}>{g}</option>)}
@@ -29,7 +30,7 @@ export default function GradeRoomFilter({ grades, rooms, selGrade, selRoom, base
 
       {selGrade && (
         <select value={selRoom}
-          onChange={e => router.push(`${basePath}?grade=${selGrade}&classroom=${e.target.value}`)}
+          onChange={e => router.push(`${basePath}?sem=${sem}&grade=${selGrade}&classroom=${e.target.value}`)}
           style={sel}>
           <option value="">ทุกห้อง</option>
           {rooms.map(r => <option key={r} value={r}>ห้อง {r}</option>)}

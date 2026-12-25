@@ -10,6 +10,7 @@ interface CheckinRec {
 }
 
 interface Props {
+  current: boolean
   records:     CheckinRec[]
   stats:       { present: number; late: number; leaveCount: number; absent: number; pct: number; total: number; scanned: number }
   todayMorn:   CheckinRec | null
@@ -29,7 +30,7 @@ const STATUS_STYLE: {[key: string]: {color:string;bg:string;label:string}} = {
   'ลาป่วย':      { color: '#9b59b6', bg: '#9b59b622', label: 'ลาป่วย' },
 }
 
-export default function StudentClient({ records, stats, todayMorn, todayHome, studentInfo, studentId, grade, classroom }: Props) {
+export default function StudentClient({ current, records, stats, todayMorn, todayHome, studentInfo, studentId, grade, classroom }: Props) {
   const [tab, setTab]     = useState<'overview'|'history'|'behavior'|'leave'>('overview')
   const [selRec, setSelRec] = useState<CheckinRec | null>(null)
 
@@ -105,7 +106,7 @@ export default function StudentClient({ records, stats, todayMorn, todayHome, st
           </div>
 
           {/* วันนี้ */}
-          <div style={{ background: '#161b22', border: '1px solid #30363d', borderRadius: 12, padding: '1rem 1.25rem' }}>
+          {current && <div style={{ background: '#161b22', border: '1px solid #30363d', borderRadius: 12, padding: '1rem 1.25rem' }}>
             <div style={{ fontSize: 13, color: '#8b949e', marginBottom: 10 }}>วันนี้</div>
             {!todayMorn && !todayHome ? (
               <div style={{ color: '#6e7681', fontSize: 14 }}>ยังไม่มีข้อมูลวันนี้</div>
@@ -155,7 +156,7 @@ export default function StudentClient({ records, stats, todayMorn, todayHome, st
                 )}
               </div>
             )}
-          </div>
+          </div>}
         </div>
       )}
 

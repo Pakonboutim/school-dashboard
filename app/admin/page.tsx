@@ -2,84 +2,37 @@ export const dynamic = 'force-dynamic'
 
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { getCheckinToday, getAllStudents, calcStats, getCheckinRange, getTodayThai } from '@/lib/sheets'
+import { loadTerm, calcStats, weeklyStats } from '@/lib/sheets'
+import { thaiDate } from '@/lib/terms'
+import TermSummary from '@/components/TermSummary'
+import TermSwitch from '@/components/TermSwitch'
 import WeeklyChart from '@/components/WeeklyChart'
 import ClientTime from '@/components/ClientTime'
 import RecentScans from '@/components/RecentScans'
 import { redirect } from 'next/navigation'
 
-async function getDashboardData() {
+export default async function DashboardPage({ searchParams }: { searchParams: { sem?: string } }) {
   const session = await getServerSession(authOptions)
-  if (!session) return null
+  if (!session) redirect('/login')
+  if (session.role === 'student') redirect('/student')
+  const data = await loadTerm(session.access_token || 'public', session.sheetId, searchParams.sem)
+  if (!data) return <TermSwitch />
+  const { term, today } = data
+  const matches = (r: { grade: string; classroom: string }) => session.role !== 'teacher'
+    || (r.grade === session.grade && r.classroom === session.classroom)
+  const records = data.records.filter(matches)
+  const classStudents = data.students.filter(matches)
+  const day = today > term.end
+    ? records.reduce((max, r) => r.timestamp.slice(0, 10) > max ? r.timestamp.slice(0, 10) : max, '') || data.day
+    : data.day
+  const filtered = records.filter(r => r.timestamp.startsWith(day))
+  const stats = calcStats(filtered, classStudents.length)
+  const recent = filtered.sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, 10)
+  const days = weeklyStats(records, classStudents.length, term, day)
+  const isToday = today === day
 
-  // student ให้ไปหน้าของตัวเอง — layout จัดการแล้ว
-  const token   = (session as any).access_token || 'public'
-  const sheetId = session.sheetId
-  const sem     = parseInt(process.env.CURRENT_SEMESTER || '1') as 1|2
-
-  if (!sheetId) return { error: 'ไม่พบ Sheet ID กรุณา login ใหม่' }
-
-  const [records, students] = await Promise.all([
-    getCheckinToday(token, sheetId, sem),
-    getAllStudents(token, sheetId),
-  ])
-
-  // filter ตาม role
-  let filtered = records
-  if (session.role === 'teacher') {
-    filtered = records.filter(r => r.grade === session.grade && r.classroom === session.classroom)
-  }
-
-  const classStudents = students.filter(s => !session.grade || (s.grade === session.grade && s.classroom === session.classroom))
-  const stats = calcStats(filtered, session.role === 'teacher' ? classStudents.length : students.length)
-
-  // class summary
-  const classMap = new Map<string, typeof records>()
-  filtered.forEach(r => {
-    const k = `${r.grade}/${r.classroom}`
-    if (!classMap.has(k)) classMap.set(k, [])
-    classMap.get(k)!.push(r)
-  })
-  const classSummary = Array.from(classMap.entries()).map(([key, recs]) => ({
-    key, grade: recs[0].grade, classroom: recs[0].classroom,
-    present: recs.filter(r => r.status === 'มาเรียนปกติ').length,
-    late:    recs.filter(r => r.status === 'มาสาย').length,
-    leave:   recs.filter(r => r.status === 'กลับบ้าน').length,
-  }))
-
-  // weekly
-  const days = []
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date(Date.now() + 7*60*60*1000)
-    d.setUTCDate(d.getUTCDate() - i)
-    const dateStr  = d.toISOString().slice(0, 10)
-    const weekday  = d.getUTCDay()
-    if (weekday === 0 || weekday === 6) {
-      days.push({ date: dateStr, weekday, isWeekend: true, present: 0, late: 0, absent: 0, total: 0 })
-      continue
-    }
-    const recs = await getCheckinRange(token, sheetId, dateStr, dateStr, sem)
-    const fil  = session.role === 'teacher'
-      ? recs.filter(r => r.grade === session.grade && r.classroom === session.classroom)
-      : recs
-    const s = calcStats(fil, session.role === 'teacher' ? classStudents.length : students.length)
-    days.push({ date: dateStr, weekday, isWeekend: false, ...s })
-  }
-
-  return { stats, classSummary, recent: filtered.slice(-10).reverse(), days, sheetId }
-}
-
-export default async function DashboardPage() {
-  const data = await getDashboardData()
-
-  if (!data) redirect('/login')
-  if ((data as any).redirect) redirect((data as any).redirect)
-
-  if ((data as any).error) return (
-    <>{(data as any).error}</>
-  )
-
-  const { stats, classSummary, recent, days } = data as any
+  const summary = <TermSummary term={term} today={today} records={records} />
+  if (!records.length) return <>{summary}<p style={{ color: '#b1bac4' }}>ยังไม่มีข้อมูลในเทอมนี้</p></>
 
   const statCards = [
     { label: 'มาปกติ',      value: stats.present,        color: '#2ecc71', bg: '#0a3a1a' },
@@ -93,15 +46,18 @@ export default async function DashboardPage() {
 
   return (
     <>
+      {summary}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.5rem' }}>
           <div>
-            <h1 style={{ fontSize: 22, fontWeight: 600, color: '#e6edf3' }}>ภาพรวมวันนี้</h1>
-            <p style={{ color: '#8b949e', fontSize: 14, marginTop: 4 }}>{getTodayThai().split('-').reverse().join('/')}</p>
+            <h1 style={{ fontSize: 22, fontWeight: 600, color: '#e6edf3' }}>{isToday ? 'ภาพรวมวันนี้' : 'วันล่าสุดที่มีข้อมูล'}</h1>
+            <p style={{ color: '#8b949e', fontSize: 14, marginTop: 4 }}>{thaiDate(day)}</p>
           </div>
-          <ClientTime />
+          {isToday && <ClientTime />}
         </div>
 
-        {/* Stats */}
+        {!filtered.length && <p style={{ color: '#b1bac4' }}>ยังไม่มีข้อมูลเช็กชื่อของวันนี้</p>}
+      {filtered.length > 0 && <>
+      {/* Stats */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12, marginBottom: '1.5rem' } as any}>
           {statCards.map(s => (
             <div key={s.label} style={{ background: '#161b22', border: '1px solid #30363d', borderRadius: 12, padding: '1rem' }}>
@@ -110,17 +66,16 @@ export default async function DashboardPage() {
             </div>
           ))}
         </div>
+      </>}
 
         <div className='dashboard-grid' style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
           {/* Weekly Chart */}
           <div style={{ background: '#161b22', border: '1px solid #30363d', borderRadius: 12, padding: '1.25rem' }}>
-            <h2 style={{ fontSize: 15, fontWeight: 600, color: '#e6edf3', marginBottom: '1rem' }}>📈 แนวโน้ม 7 วัน</h2>
             <WeeklyChart days={days} />
           </div>
 
           {/* Recent */}
           <div style={{ background: '#161b22', border: '1px solid #30363d', borderRadius: 12, padding: '1.25rem' }}>
-            <h2 style={{ fontSize: 15, fontWeight: 600, color: '#e6edf3', marginBottom: '1rem' }}>⏱️ สแกนล่าสุด</h2>
             <RecentScans records={recent} />
           </div>
         </div>

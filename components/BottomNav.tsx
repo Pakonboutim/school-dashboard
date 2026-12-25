@@ -1,6 +1,6 @@
 'use client'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
 import { signOut } from 'next-auth/react'
 
 interface NavItem {
@@ -11,6 +11,9 @@ interface NavItem {
 
 export default function BottomNav({ items, basePath }: { items: NavItem[], basePath: string }) {
   const path = usePathname()
+  const sem = useSearchParams().get('sem')
+  const termLink = (url: string) => (sem === '1' || sem === '2') && /^\/(admin|teacher)(\/(class|absent|history|report))?$/.test(url)
+    ? url + '?sem=' + sem : url
 
   const isActive = (href: string) =>
     href === basePath ? path === basePath : path.startsWith(href)
@@ -27,7 +30,7 @@ export default function BottomNav({ items, basePath }: { items: NavItem[], baseP
       {items.map(m => {
         const active = isActive(m.href)
         return (
-          <Link key={m.href} href={m.href} style={{
+          <Link key={m.href} href={termLink(m.href)} style={{
             display: 'flex', flexDirection: 'column', alignItems: 'center',
             gap: 2, padding: '6px 8px', borderRadius: 10, minWidth: 48,
             textDecoration: 'none', flexShrink: 0,

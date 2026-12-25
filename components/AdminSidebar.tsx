@@ -1,11 +1,14 @@
 'use client'
 import React from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
 import { signOut, useSession } from 'next-auth/react'
 
 export default function AdminSidebar() {
   const path = usePathname()
+  const sem = useSearchParams().get('sem')
+  const termLink = (url: string) => (sem === '1' || sem === '2') && /^\/(admin|teacher)(\/(class|absent|history|report))?$/.test(url)
+    ? url + '?sem=' + sem : url
   const { data: session } = useSession()
   const role = session?.role
   const [pendingLeave, setPendingLeave] = React.useState(0)
@@ -62,7 +65,7 @@ export default function AdminSidebar() {
         {menus.map(m => {
           const active = path === m.href
           return (
-            <Link key={m.href} href={m.href} style={{
+            <Link key={m.href} href={termLink(m.href)} style={{
               display: 'flex', alignItems: 'center', gap: 10, width: '100%',
               padding: '9px 12px', borderRadius: 8, marginBottom: 2,
               fontSize: 14, textDecoration: 'none',

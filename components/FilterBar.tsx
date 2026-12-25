@@ -2,6 +2,9 @@
 import { useRouter } from 'next/navigation'
 
 interface FilterBarProps {
+  sem: number
+  minDate: string
+  maxDate: string
   grades:       string[]
   rooms:        string[]
   selGrade:     string
@@ -13,7 +16,7 @@ interface FilterBarProps {
 }
 
 export default function FilterBar({
-  grades, rooms, selGrade, selRoom, selDate, basePath, showDate = false, showGradeRoom = true
+  sem, minDate, maxDate, grades, rooms, selGrade, selRoom, selDate, basePath, showDate = false, showGradeRoom = true
 }: FilterBarProps) {
   const router = useRouter()
   // หาวันที่ปัจจุบันในโซนเวลาไทย (รูปแบบ YYYY-MM-DD)
@@ -21,7 +24,8 @@ export default function FilterBar({
 
   const buildUrl = (params: Record<string, string>) => {
     const p = new URLSearchParams({
-      grade: selGrade, 
+      sem: String(sem),
+      grade: selGrade,
       classroom: selRoom,
       ...(showDate ? { date: params.date || selDate || today } : {}),
       ...params,
@@ -48,7 +52,7 @@ export default function FilterBar({
           <div>
             <div style={{ fontSize: 12, color: '#8b949e', marginBottom: 4 }}>วันที่</div>
             <input 
-              type="date"
+              type="date" min={minDate} max={maxDate}
               style={sel}
               value={selDate || today}
               onChange={e => router.push(buildUrl({ date: e.target.value }))}
@@ -82,7 +86,7 @@ export default function FilterBar({
 
         {/* ปุ่มล้างตัวกรอง */}
         {(selGrade || selRoom || (showDate && selDate && selDate !== today)) && (
-          <button onClick={() => router.push(basePath)} style={{
+          <button onClick={() => router.push(basePath + "?sem=" + sem)} style={{
             background: 'none', border: 'none', color: '#8b949e',
             fontSize: 13, cursor: 'pointer', textDecoration: 'underline',
             fontFamily: 'Sarabun, sans-serif', paddingBottom: 10,

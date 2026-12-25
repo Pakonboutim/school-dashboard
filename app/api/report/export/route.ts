@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { getCheckinRange, getAllStudents, getTodayThai, getCalendarData, countSchoolDays } from '@/lib/sheets'
+import { getTermRecords, getAllStudents, getTodayThai, getAcademicCalendar, countSchoolDays } from '@/lib/sheets'
+
+import { selectTerm, termRange, validDate } from '@/lib/terms'
 
 export const revalidate = 0
 
@@ -28,19 +30,24 @@ export async function GET(req: NextRequest) {
   const isPreview = p.get('preview') === '1'
   const token     = (session as any).access_token || 'public'
   const sheetId   = session.sheetId
-  const sem       = parseInt(process.env.CURRENT_SEMESTER || '1') as 1|2
-
-  if (!sheetId) return NextResponse.json({ rows: [] })
-
-  // กำหนดช่วงวันที่
+  if (!sheetId || !validDate(date)) return NextResponse.json({ rows: [] }, { status: 400 })
+  const today = getTodayThai()
+  const calendar = await getAcademicCalendar(token, sheetId)
   const isMonthly = type === 'monthly'
-  const start     = isMonthly ? date.slice(0,7) + '-01' : date
-  const end       = isMonthly
-    ? new Date(parseInt(date.slice(0,4)), parseInt(date.slice(5,7)), 0).toISOString().slice(0,10)
+  const isSummary = isMonthly || type === 'semester'
+  const from = isMonthly ? date.slice(0, 7) + '-01' : date
+  const to = isMonthly
+    ? new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)), 0)).toISOString().slice(0, 10)
     : date
-
+  const requested = p.get('sem')
+  const term = !requested && isMonthly
+    ? calendar.terms.find(t => t.start <= to && t.end >= from)
+    : selectTerm(calendar.terms, today, requested, type === 'semester' ? undefined : date)
+  const range = term && (type === 'semester' ? termRange(term, today) : termRange(term, today, from, to))
+  if (!term || !range) return NextResponse.json({ rows: [] }, { status: 400 })
+  const { start, end } = range
   const [records, students] = await Promise.all([
-    getCheckinRange(token, sheetId, start, end, sem),
+    getTermRecords(token, sheetId, term, today, start, end),
     getAllStudents(token, sheetId),
   ])
 
@@ -54,7 +61,9 @@ export async function GET(req: NextRequest) {
 
   let rows: any[] = []
 
-  if (type === 'absent') {
+  if (!records.length) {
+    // ไม่มีข้อมูลทั้งโรงเรียน ไม่สรุปว่าขาดทุกคน
+  } else if (type === 'absent') {
     // นักเรียนขาด = ไม่มี record เช้า
     const dates = [...new Set(records.map(r => r.timestamp.slice(0,10)))]
     const targetDates = start === end ? [start] : dates
@@ -116,22 +125,28 @@ export async function GET(req: NextRequest) {
           ประเภท: r.status, หมายเหตุ: r.note || ''
         })
       })
-  } else if (type === 'monthly') {
-    // รายงานรายเดือน — รายคน
-    const calendar   = await getCalendarData(token, sheetId, sem)
-    const schoolDays = countSchoolDays(start, end, calendar.holidays, calendar.schoolOpenDays)
-    const totalDays  = schoolDays.length
-
+  } else if (isSummary) {
+    const schoolDays = new Set(countSchoolDays(start, end, calendar.holidays, calendar.schoolOpenDays))
+    const totalDays = schoolDays.size
+    const byStudent = new Map<string, typeof records>()
+    for (const r of records) {
+      if (!schoolDays.has(r.timestamp.slice(0, 10))) continue
+      if (!byStudent.has(r.student_id)) byStudent.set(r.student_id, [])
+      byStudent.get(r.student_id)!.push(r)
+    }
     filteredStu.forEach(s => {
-      const stuRecs     = records.filter(r => r.student_id === s.student_id)
+      const stuRecs = byStudent.get(s.student_id) || []
       const presentDays = new Set(stuRecs.filter(r => r.status === 'มาเรียนปกติ').map(r => r.timestamp.slice(0,10))).size
       const lateDays    = new Set(stuRecs.filter(r => r.status === 'มาสาย').map(r => r.timestamp.slice(0,10))).size
       const leaveDays   = new Set(stuRecs.filter(r => r.status === 'ลากิจ' || r.status === 'ลาป่วย').map(r => r.timestamp.slice(0,10))).size
       rows.push({
         ชั้น: s.grade, ห้อง: s.classroom, เลขที่: s.number,
         ชื่อ: `${s.prefix}${s.fname} ${s.lname}`,
+        เทอม: term.sem, เริ่ม: start, ถึง: end, วันเรียน: totalDays,
         มาปกติ: presentDays, มาสาย: lateDays, ลา: leaveDays,
-        ขาด: Math.max(0, totalDays - presentDays - lateDays - leaveDays),
+        ขาด: Math.max(0, totalDays - new Set(stuRecs
+          .filter(r => ['มาเรียนปกติ', 'มาสาย', 'ลากิจ', 'ลาป่วย'].includes(r.status))
+          .map(r => r.timestamp.slice(0, 10))).size),
       })
     })
   }

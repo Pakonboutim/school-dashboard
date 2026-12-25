@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { getCheckinRange, getTodayThai } from '@/lib/sheets'
+import { loadTerm } from '@/lib/sheets'
 
 export const revalidate = 0
 
@@ -13,15 +13,9 @@ export async function GET(req: NextRequest) {
   if (session.role === 'student' && sid !== session.studentId)
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  const sheetId = session.sheetId
-  const end     = getTodayThai()
-  const startD  = new Date(Date.now() + 7*60*60*1000)
-  startD.setUTCDate(startD.getUTCDate() - 90)
-  const startStr = startD.toISOString().slice(0, 10)
-
-  const token = (session as any).access_token || ''
-  const all   = await getCheckinRange(token, sheetId, startStr, end, 1)
-  const records = all.filter(r => r.student_id === sid)
+  const data = await loadTerm(session.access_token || 'public', session.sheetId, req.nextUrl.searchParams.get('sem') || undefined)
+  const records = (data?.records || []).filter(r => r.student_id === sid &&
+    (session.role !== 'teacher' || (r.grade === session.grade && r.classroom === session.classroom)))
 
   const present = records.filter(r => r.status === 'มาเรียนปกติ').length
   const late    = records.filter(r => r.status === 'มาสาย').length

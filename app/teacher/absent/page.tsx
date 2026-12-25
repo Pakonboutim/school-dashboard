@@ -2,44 +2,43 @@ export const dynamic = 'force-dynamic'
 
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { getCheckinRange, getAllStudents, getTodayThai, getCalendarData, countSchoolDays } from '@/lib/sheets'
+import { loadTerm } from '@/lib/sheets'
+import TermSwitch from '@/components/TermSwitch'
 import GradeRoomFilter from '@/components/GradeRoomFilter'
 
 export default async function AbsentPage({
   searchParams
 }: {
-  searchParams: { grade?: string; classroom?: string }
+  searchParams: { sem?: string; grade?: string; classroom?: string }
 }) {
   const session = await getServerSession(authOptions)
   if (!session) return null
 
   const token   = (session as any).access_token || 'public'
   const sheetId = session.sheetId
-  const sem     = parseInt(process.env.CURRENT_SEMESTER || '1') as 1|2
+  const data = await loadTerm(token, sheetId, searchParams.sem)
+  if (!data) return <TermSwitch />
+  const { term, today, students } = data
+  if (today < term.start) return <TermSwitch term={term} today={today} />
+
   const selGrade = session.role === 'teacher' ? session.grade     : (searchParams.grade || '')
   const selRoom  = session.role === 'teacher' ? session.classroom : (searchParams.classroom || '')
 
-  const end      = getTodayThai()
-  // ใช้วันเปิดเทอมจาก AcademicCalendar
-  const calendar = sheetId ? await getCalendarData(token, sheetId, sem) : null
-  const startStr = calendar?.semesterStart || end
+  const days = new Set(data.schoolDays)
+  const records = data.records.filter(r => days.has(r.timestamp.slice(0, 10)))
+  if (!records.length) return <><TermSwitch term={term} today={today} />ยังไม่มีข้อมูลในเทอมนี้</>
 
   let absentStats: any[] = []
   let grades: string[]   = []
   let rooms: string[]    = []
 
   if (sheetId) {
-    const [records, students] = await Promise.all([
-      getCheckinRange(token, sheetId, startStr, end, sem),
-      getAllStudents(token, sheetId),
-    ])
-
     grades = Array.from(new Set(students.map(s => s.grade))).sort()
     rooms  = Array.from(new Set(
       students.filter(s => !selGrade || s.grade === selGrade).map(s => s.classroom)
     )).sort((a, b) => parseInt(a) - parseInt(b))
 
-    const schoolDays = countSchoolDays(startStr, end, calendar?.holidays || new Set(), calendar?.schoolOpenDays || new Set()).length
+    const schoolDays = days.size
 
     const filteredStudents = students.filter(st =>
       (!selGrade || st.grade === selGrade) &&
@@ -78,12 +77,13 @@ export default async function AbsentPage({
 
   return (
     <>
+      <TermSwitch term={term} today={today} />
       <h1 style={{ fontSize: 20, fontWeight: 600, color: '#e6edf3', marginBottom: 4 }}>⚠️ นักเรียนขาดบ่อย</h1>
-      <p style={{ color: '#8b949e', fontSize: 13, marginBottom: '1.25rem' }}>ขาด/สาย 3 วันขึ้นไปตั้งแต่เปิดเทอม</p>
+      <p style={{ color: '#8b949e', fontSize: 13, marginBottom: '1.25rem' }}>ขาด/สาย 3 วันขึ้นไปในเทอม {term.sem} · {days.size} วันเรียน</p>
 
       {/* Filter */}
       {session.role !== 'teacher' && (
-        <GradeRoomFilter grades={grades} rooms={rooms} selGrade={selGrade} selRoom={selRoom} basePath="/teacher/absent" />
+        <GradeRoomFilter sem={term.sem} grades={grades} rooms={rooms} selGrade={selGrade} selRoom={selRoom} basePath="/teacher/absent" />
       )}
 
       <div style={{ background: '#161b22', border: '1px solid #30363d', borderRadius: 12, overflow: 'hidden' }}>

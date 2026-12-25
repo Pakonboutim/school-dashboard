@@ -5,64 +5,41 @@ import PhotoGrid from '@/components/PhotoGrid'
 import ShareReport from '@/components/ShareReport'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { getCheckinRange, getAllStudents, calcStats, getTodayThai, getCalendarData } from '@/lib/sheets'
+import { loadTerm } from '@/lib/sheets'
+import TermSwitch from '@/components/TermSwitch'
 
 export default async function HistoryPage({
   searchParams
 }: {
-  searchParams: { date?: string; grade?: string; classroom?: string }
+  searchParams: { sem?: string; date?: string; grade?: string; classroom?: string }
 }) {
   const session = await getServerSession(authOptions)
   if (!session) return null
 
   const token   = (session as any).access_token || 'public'
   const sheetId = session.sheetId
-  const sem     = parseInt(process.env.CURRENT_SEMESTER || '1') as 1|2
-  const today   = getTodayThai()
-  const selDate  = searchParams.date || today
+  const data = await loadTerm(token, sheetId, searchParams.sem, searchParams.date)
+  if (!data) return <TermSwitch />
+  const { term, today, day, students } = data
+  if (today < term.start) return <TermSwitch term={term} today={today} />
+
+  const selDate = day
+  if (selDate < term.start || selDate > data.end || !/^\d{4}-\d{2}-\d{2}$/.test(selDate)) {
+    return <><TermSwitch term={term} today={today} />วันที่อยู่นอกช่วงภาคเรียน</>
+  }
   const selGrade = session.role === 'teacher' ? session.grade     : (searchParams.grade || '')
   const selRoom  = session.role === 'teacher' ? session.classroom : (searchParams.classroom || '')
 
-  const DAYS = ['อา','จ','อ','พ','พฤ','ศ','ส']
-  const calendar = sheetId ? await getCalendarData(token, sheetId, sem) : null
-  const startStr = calendar?.semesterStart || getTodayThai()
-
-  let dailySummary: any[] = []
   let dayRecords: any[]   = []
   let grades: string[]    = []
   let rooms: string[]     = []
 
   if (sheetId) {
-    const [allRecords, students] = await Promise.all([
-      getCheckinRange(token, sheetId, startStr, today, sem),
-      getAllStudents(token, sheetId),
-    ])
-
+    const allRecords = data.records
     grades = Array.from(new Set(students.map(s => s.grade))).sort()
     rooms  = Array.from(new Set(
       students.filter(s => !selGrade || s.grade === selGrade).map(s => s.classroom)
     )).sort((a, b) => parseInt(a) - parseInt(b))
-
-    // วันย้อนหลัง
-    const s = new Date(startStr), e = new Date(today)
-    for (let d = new Date(s); d <= e; d.setDate(d.getDate() + 1)) {
-      if (d.getDay() === 0 || d.getDay() === 6) continue
-      const ds   = d.toISOString().slice(0, 10)
-      const recs = allRecords.filter(r =>
-        r.timestamp.startsWith(ds) &&
-        (!selGrade || r.grade === selGrade) &&
-        (!selRoom  || r.classroom === selRoom)
-      )
-      const filtStu = students.filter(s =>
-        (!selGrade || s.grade === selGrade) &&
-        (!selRoom  || s.classroom === selRoom)
-      )
-      const stats = calcStats(recs, filtStu.length)
-      const label = new Date(ds + 'T00:00:00+07:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })
-      const leaveCountDay = new Set(recs.filter(r => r.status === 'ลากิจ' || r.status === 'ลาป่วย').map(r => r.student_id)).size
-      dailySummary.push({ date: ds, weekday: DAYS[new Date(ds).getDay()], label, ...stats, leaveCount: leaveCountDay })
-    }
-    dailySummary.reverse()
 
     // วันที่เลือก
     const selected = allRecords.filter(r =>
@@ -82,7 +59,7 @@ export default async function HistoryPage({
     const homeScanned  = new Set(selected.filter(r => r.status === 'กลับบ้าน').map(r => r.student_id))
 
     const noMorningScan = filtStu.filter(s => homeScanned.has(s.student_id) && !morningScanned.has(s.student_id))
-    const absent        = filtStu.filter(s => !scannedAtAll.has(s.student_id))
+    const absent        = selected.length ? filtStu.filter(s => !scannedAtAll.has(s.student_id)) : []
 
     dayRecords = [
       ...selected.map(r => ({
@@ -118,20 +95,21 @@ export default async function HistoryPage({
 
   return (
     <>
+      <TermSwitch term={term} today={today} />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.25rem', flexWrap: 'wrap', gap: 12 }}>
         <div>
           <h1 style={{ fontSize: 20, fontWeight: 600, color: '#e6edf3' }}>📋 ประวัติการเข้าเรียน</h1>
-          <p style={{ color: '#8b949e', fontSize: 13, marginTop: 4 }}>ตั้งแต่เปิดเทอม</p>
+          <p style={{ color: '#8b949e', fontSize: 13, marginTop: 4 }}>เลือกวันที่ในเทอม {term.sem}</p>
         </div>
-        <ShareReport
+        {dayRecords.length > 0 && <ShareReport
           records={dayRecords}
           date={selDate}
           grade={session.grade}
           classroom={session.classroom}
-        />
+        />}
       </div>
 
-      <FilterBar grades={grades} rooms={rooms} selGrade={selGrade} selRoom={selRoom} selDate={selDate} basePath="/teacher/history" showDate={true} showGradeRoom={false} />
+      <FilterBar sem={term.sem} minDate={term.start} maxDate={data.end} grades={grades} rooms={rooms} selGrade={selGrade} selRoom={selRoom} selDate={selDate} basePath="/teacher/history" showDate={true} showGradeRoom={false} />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
         <div style={{ background: '#161b22', border: '1px solid #30363d', borderRadius: 12, padding: '1.25rem' }}>
@@ -152,7 +130,7 @@ export default async function HistoryPage({
             ))}
           </div>
         </div>
-        <PhotoGrid records={dayRecords} />
+        {dayRecords.length ? <PhotoGrid records={dayRecords} /> : <p style={{color: '#b1bac4'}}>ไม่มีข้อมูลในวันที่เลือก</p>}
       </div>
     </>
   )

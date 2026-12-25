@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { getCheckinToday, getAllStudents, calcStats, getTodayThai } from '@/lib/sheets'
+import { loadTerm, calcStats, getTodayThai } from '@/lib/sheets'
 
 export const revalidate = 0
 
@@ -11,14 +11,11 @@ export async function GET() {
 
   const token    = (session as any).access_token || 'public'
   const sheetId  = session.sheetId
-  const sem      = parseInt(process.env.CURRENT_SEMESTER || '1') as 1|2
-
   if (!sheetId) return NextResponse.json({ error: 'ไม่พบ Sheet ID' }, { status: 400 })
-
-  const [checkins, students] = await Promise.all([
-    getCheckinToday(token, sheetId, sem),
-    getAllStudents(token, sheetId),
-  ])
+  const today = getTodayThai()
+  const data = await loadTerm(token, sheetId, undefined, today)
+  const checkins = (data?.records || []).filter(r => r.timestamp.startsWith(today))
+  const students = data?.students || []
 
   // filter ตาม role
   let filtered = checkins
@@ -28,7 +25,11 @@ export async function GET() {
     filtered = checkins.filter(r => r.student_id === session.studentId)
   }
 
-  const stats = calcStats(filtered, session.role === 'admin' ? students.length : filtered.length)
+  const total = session.role === 'teacher'
+    ? students.filter(s => s.grade === session.grade && s.classroom === session.classroom).length
+    : session.role === 'student' ? 1 : students.length
+  const stats = calcStats(filtered, total)
+  if (!checkins.length) stats.absent = 0
 
   return NextResponse.json({ stats, sheetId, today: getTodayThai() })
 }

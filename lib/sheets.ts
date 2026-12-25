@@ -1,3 +1,4 @@
+import { readCalendar, selectTerm, termRange, type Term } from './terms'
 import { google } from 'googleapis'
 
 export interface CheckinRecord {
@@ -179,25 +180,52 @@ function toObjects<T>(rows: string[][]): T[] {
     })
 }
 
-export async function getCheckinToday(
-  token: string, sheetId: string, sem: 1|2 = 1
-): Promise<CheckinRecord[]> {
-  const rows    = await getRows(token, sheetId, `Checkin_เทอม${sem}`)
-  const records = toObjects<any>(rows)
-  const today   = getTodayThai()
-  return records
-    .filter(r => r.timestamp?.startsWith(today))
-    .map(normalizeRecord)
+// Attendance is stored in a single tab. Resolve terms from the workbook, never from the tab name.
+export async function getAcademicCalendar(token: string, sheetId: string) {
+  return readCalendar(sheetId ? await getRows(token, sheetId, 'AcademicCalendar') : [])
 }
 
-export async function getCheckinRange(
-  token: string, sheetId: string, start: string, end: string, sem: 1|2 = 1
-) {
-  const rows    = await getRows(token, sheetId, `Checkin_เทอม${sem}`)
-  const records = toObjects<any>(rows)
-  return records
-    .filter(r => { const d = r.timestamp?.slice(0, 10); return d >= start && d <= end })
-    .map(normalizeRecord)
+export async function getTermRecords(token: string, sheetId: string, term: Term,
+  today: string, from = term.start, to = term.end): Promise<CheckinRecord[]> {
+  const range = termRange(term, today, from, to)
+  if (!range) return []
+  const rows = await getRows(token, sheetId, 'Checkin_เทอม1')
+  const records = toObjects<CheckinRecord>(rows)
+  return records.filter(r => {
+    const day = r.timestamp?.slice(0, 10)
+    return day >= range.start && day <= range.end
+  }).map(normalizeRecord)
+}
+
+export async function loadTerm(token: string, sheetId: string, requested?: string, date?: string) {
+  const today = getTodayThai()
+  const calendar = await getAcademicCalendar(token, sheetId)
+  const term = selectTerm(calendar.terms, today, requested, date)
+  if (!term) return null
+  const [records, students] = await Promise.all([
+    getTermRecords(token, sheetId, term, today), getAllStudents(token, sheetId),
+  ])
+  const end = term.end < today ? term.end : today
+  const schoolDays = countSchoolDays(term.start, end, calendar.holidays, calendar.schoolOpenDays)
+  const latest = records.reduce((max, r) => r.timestamp.slice(0, 10) > max ? r.timestamp.slice(0, 10) : max, '')
+  const day = date || (end === today && today >= term.start ? today : latest || end)
+  return { term, today, end, day, records, students, schoolDays }
+}
+
+export function weeklyStats(records: CheckinRecord[], total: number, term: Term, day: string) {
+  const days = []
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(day + 'T00:00:00Z')
+    d.setUTCDate(d.getUTCDate() - i)
+    const date = d.toISOString().slice(0, 10)
+    if (date < term.start || date > term.end) continue
+    const daily = records.filter(r => r.timestamp.startsWith(date))
+    const stats = calcStats(daily, daily.length ? total : 0)
+    days.push({ date, weekday: d.getUTCDay(), isWeekend: !daily.length,
+      present: stats.present, late: stats.late, absent: stats.absent,
+      total: stats.total, presentPct: stats.presentPct })
+  }
+  return days
 }
 
 // normalize record — จัดการกรณี grade/classroom รวมกันหรือแยกกัน
@@ -321,55 +349,9 @@ export interface CalendarData {
 }
 
 export async function getCalendarData(token: string, sheetId: string, sem: 1|2 = 1): Promise<CalendarData> {
-  const today = getTodayThai()
-  const defaults: CalendarData = {
-    semesterStart: today.slice(0,7) + '-01',
-    semesterEnd:   today,
-    holidays:      new Set(),
-    schoolOpenDays: new Set(),
-  }
-
-  try {
-    const rows = await getRows(token, sheetId, 'AcademicCalendar')
-    if (rows.length < 2) return defaults
-
-    const headers = rows[0].map(h => h.toLowerCase().trim())
-    const iDate   = headers.findIndex(h => h === 'date')
-    const iType   = headers.findIndex(h => h === 'type')
-    const iNote   = headers.findIndex(h => h === 'note')
-
-    let semStart = '', semEnd = ''
-    const holidays      = new Set<string>()
-    const schoolOpenDays = new Set<string>()
-
-    for (const row of rows.slice(1)) {
-      const date = row[iDate]?.trim() || ''
-      const type = row[iType]?.trim() || ''
-      const note = row[iNote]?.trim() || ''
-      if (!date) continue
-
-      if (type === 'holiday') {
-        holidays.add(date)
-      } else if (type === 'school_open') {
-        schoolOpenDays.add(date)
-      } else if (type === 'semester_start') {
-        // เลือก semester ที่ตรงกัน
-        if (note.includes(String(sem)) || !semStart) semStart = date
-      } else if (type === 'semester_end') {
-        if (note.includes(String(sem)) || !semEnd) semEnd = date
-      }
-    }
-
-    return {
-      semesterStart: semStart || defaults.semesterStart,
-      semesterEnd:   semEnd   || today,
-      holidays,
-      schoolOpenDays,
-    }
-  } catch (e) {
-    console.error('[sheets] getCalendarData:', e)
-    return defaults
-  }
+  const { terms, holidays, schoolOpenDays } = await getAcademicCalendar(token, sheetId)
+  const term = terms.find(t => t.sem === sem)
+  return { semesterStart: term?.start || '', semesterEnd: term?.end || '', holidays, schoolOpenDays }
 }
 
 // นับวันเรียนจริง (ไม่นับวันหยุดราชการ + เสาร์-อาทิตย์)

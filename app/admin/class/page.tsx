@@ -2,20 +2,26 @@ export const dynamic = 'force-dynamic'
 
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { getCheckinToday, getAllStudents, calcStats, getTodayThai } from '@/lib/sheets'
+import { loadTerm, calcStats } from '@/lib/sheets'
+import { thaiDate } from '@/lib/terms'
+import TermSwitch from '@/components/TermSwitch'
 import GradeRoomFilter from '@/components/GradeRoomFilter'
 
 export default async function ClassPage({
   searchParams
 }: {
-  searchParams: { grade?: string; classroom?: string }
+  searchParams: { sem?: string; grade?: string; classroom?: string }
 }) {
   const session = await getServerSession(authOptions)
   if (!session) return null
 
   const token   = (session as any).access_token || 'public'
   const sheetId = session.sheetId
-  const sem     = parseInt(process.env.CURRENT_SEMESTER || '1') as 1|2
+  const data = await loadTerm(token, sheetId, searchParams.sem)
+  if (!data) return <TermSwitch />
+  const { term, today, day, students } = data
+  if (today < term.start) return <TermSwitch term={term} today={today} />
+
   const selGrade = session.role === 'teacher' ? session.grade     : (searchParams.grade || '')
   const selRoom  = session.role === 'teacher' ? session.classroom : (searchParams.classroom || '')
 
@@ -24,11 +30,7 @@ export default async function ClassPage({
   let rooms: string[]  = []
 
   if (sheetId) {
-    const [records, students] = await Promise.all([
-      getCheckinToday(token, sheetId, sem),
-      getAllStudents(token, sheetId),
-    ])
-
+    const records = data.records.filter(r => r.timestamp.startsWith(day))
     grades = Array.from(new Set(students.map(s => s.grade))).sort()
     rooms  = Array.from(new Set(
       students.filter(s => !selGrade || s.grade === selGrade).map(s => s.classroom)
@@ -44,7 +46,7 @@ export default async function ClassPage({
     )
 
     const classMap = new Map<string, any>()
-    filteredStudents.forEach(s => {
+    if (filteredRecords.length) filteredStudents.forEach(s => {
       const key = `${s.grade}/${s.classroom}`
       if (!classMap.has(key)) classMap.set(key, { grade: s.grade, classroom: s.classroom, students: [] })
       const studentRecs = filteredRecords.filter(r => r.student_id === s.student_id)
@@ -90,12 +92,13 @@ export default async function ClassPage({
 
   return (
     <>
+      <TermSwitch term={term} today={today} />
       <h1 style={{ fontSize: 20, fontWeight: 600, color: '#e6edf3', marginBottom: 4 }}>🏫 รายชั้น/ห้อง</h1>
-      <p style={{ color: '#8b949e', fontSize: 13, marginBottom: '1.25rem' }}>วันนี้ {getTodayThai()}</p>
+      <p style={{ color: '#8b949e', fontSize: 13, marginBottom: '1.25rem' }}>{day === today ? 'วันนี้' : 'วันล่าสุดที่มีข้อมูล'} {thaiDate(day)}</p>
 
       {/* Filter */}
       {session.role !== 'teacher' && (
-        <GradeRoomFilter grades={grades} rooms={rooms} selGrade={selGrade} selRoom={selRoom} basePath="/admin/class" />
+        <GradeRoomFilter sem={term.sem} grades={grades} rooms={rooms} selGrade={selGrade} selRoom={selRoom} basePath="/admin/class" />
       )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
