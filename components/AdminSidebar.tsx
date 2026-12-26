@@ -30,7 +30,7 @@ export default function AdminSidebar() {
   const allMenus: {href:string;icon:string;label:string;roles:string[];badge?:number}[] = [
     { href: '/admin',         icon: '📊', label: 'ภาพรวม',        roles: ['admin', 'teacher'] },
     { href: '/admin/class',   icon: '🏫', label: 'รายชั้น/ห้อง',  roles: ['admin', 'teacher'] },
-    { href: '/admin/absent',  icon: '⚠️', label: 'ขาดบ่อย',       roles: ['admin', 'teacher'] },
+    { href: '/admin/absent',  icon: '⚠️', label: 'กลุ่มเสี่ยง',       roles: ['admin', 'teacher'] },
     { href: '/admin/history', icon: '📋', label: 'ประวัติ',        roles: ['admin', 'teacher'] },
     { href: '/admin/attendance', icon: '📝', label: 'บันทึกการลา',  roles: ['admin', 'teacher'] },
     { href: '/admin/behavior',   icon: '⭐', label: 'คะแนนประพฤติ', roles: ['admin', 'teacher'] },

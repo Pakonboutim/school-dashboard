@@ -6,8 +6,8 @@ import BottomNav from '@/components/BottomNav'
 
 const teacherNavItems = [
   { href: '/teacher',             icon: '📊', label: 'ภาพรวม' },
+  { href: '/teacher/absent',      icon: '⚠️', label: 'กลุ่มเสี่ยง' },
   { href: '/teacher/class',       icon: '🏫', label: 'รายชื่อ' },
-  { href: '/teacher/absent',      icon: '⚠️', label: 'ขาดบ่อย' },
   { href: '/teacher/history',     icon: '📋', label: 'ประวัติ' },
   { href: '/teacher/attendance',  icon: '📝', label: 'บันทึกลา' },
   { href: '/teacher/leave',       icon: '📋', label: 'อนุมัติลา' },

@@ -23,7 +23,7 @@ export default function BottomNav({ items, basePath }: { items: NavItem[], baseP
       position: 'fixed', bottom: 0, left: 0, right: 0,
       background: '#161b22', borderTop: '1px solid #21262d',
       display: 'none', // default hidden, shown via CSS
-      alignItems: 'center', justifyContent: 'space-around',
+      alignItems: 'center', justifyContent: 'flex-start',
       height: 64, zIndex: 50, padding: '0 4px',
       overflowX: 'auto',
     }}>
@@ -33,7 +33,7 @@ export default function BottomNav({ items, basePath }: { items: NavItem[], baseP
           <Link key={m.href} href={termLink(m.href)} style={{
             display: 'flex', flexDirection: 'column', alignItems: 'center',
             gap: 2, padding: '6px 8px', borderRadius: 10, minWidth: 48,
-            textDecoration: 'none', flexShrink: 0,
+            textDecoration: 'none', flex: '1 0 auto',
             color: active ? '#388bfd' : '#8b949e',
             background: active ? '#388bfd15' : 'transparent',
           }}>
@@ -47,7 +47,7 @@ export default function BottomNav({ items, basePath }: { items: NavItem[], baseP
       <button onClick={() => signOut({ callbackUrl: '/login' })} style={{
         display: 'flex', flexDirection: 'column', alignItems: 'center',
         gap: 2, padding: '6px 8px', borderRadius: 10, minWidth: 48,
-        background: 'none', border: 'none', cursor: 'pointer', flexShrink: 0,
+        background: 'none', border: 'none', cursor: 'pointer', flex: '1 0 auto',
         color: '#8b949e',
       }}>
         <span style={{ fontSize: 20 }}>🚪</span>

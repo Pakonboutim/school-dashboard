@@ -6,6 +6,7 @@ import BottomNav from '@/components/BottomNav'
 
 const adminNavItems = [
   { href: '/admin',            icon: '📊', label: 'ภาพรวม' },
+  { href: '/admin/absent',     icon: '⚠️', label: 'กลุ่มเสี่ยง' },
   { href: '/admin/history',    icon: '📋', label: 'ประวัติ' },
   { href: '/admin/leave',      icon: '📋', label: 'อนุมัติลา' },
   { href: '/admin/attendance', icon: '📝', label: 'บันทึกลา' },

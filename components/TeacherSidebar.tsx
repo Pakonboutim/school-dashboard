@@ -30,7 +30,7 @@ export default function TeacherSidebar() {
   const menus: {href:string;icon:string;label:string;badge?:number}[] = [
     { href: '/teacher',         icon: '📊', label: 'ภาพรวมห้อง' },
     { href: '/teacher/class',   icon: '🏫', label: 'รายชื่อนักเรียน' },
-    { href: '/teacher/absent',  icon: '⚠️', label: 'ขาดบ่อย' },
+    { href: '/teacher/absent',  icon: '⚠️', label: 'กลุ่มเสี่ยง' },
     { href: '/teacher/history', icon: '📋', label: 'ประวัติ' },
     { href: '/teacher/attendance', icon: '📝', label: 'บันทึกการลา' },
     { href: '/teacher/leave',      icon: '📋', label: 'อนุมัติลา',   badge: pendingLeave },

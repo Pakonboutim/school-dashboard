@@ -78,19 +78,19 @@ export default async function AbsentPage({
   return (
     <>
       <TermSwitch term={term} today={today} />
-      <h1 style={{ fontSize: 20, fontWeight: 600, color: '#e6edf3', marginBottom: 4 }}>⚠️ นักเรียนขาดบ่อย</h1>
-      <p style={{ color: '#8b949e', fontSize: 13, marginBottom: '1.25rem' }}>ขาด/สาย 3 วันขึ้นไปในเทอม {term.sem} · {days.size} วันเรียน</p>
+      <h1 style={{ fontSize: 20, fontWeight: 600, color: '#e6edf3', marginBottom: 4 }}>⚠️ นักเรียนกลุ่มเสี่ยง</h1>
+      <p style={{ color: '#8b949e', fontSize: 13, marginBottom: '1.25rem' }}>ขาดเรียนอย่างน้อย 3 วัน หรือมาสายอย่างน้อย 3 วัน ในเทอม {term.sem} · {days.size} วันเรียน</p>
 
       {/* Filter */}
       {session.role !== 'teacher' && (
         <GradeRoomFilter sem={term.sem} grades={grades} rooms={rooms} selGrade={selGrade} selRoom={selRoom} basePath="/teacher/absent" />
       )}
 
-      <div style={{ background: '#161b22', border: '1px solid #30363d', borderRadius: 12, overflow: 'hidden' }}>
+      <div style={{ background: '#161b22', border: '1px solid #30363d', borderRadius: 12, overflowX: 'auto' }}>
         {absentStats.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '3rem', color: '#2ecc71', fontSize: 16 }}>🎉 ไม่มีนักเรียนที่ขาดบ่อย</div>
+          <div style={{ textAlign: 'center', padding: '3rem', color: '#2ecc71', fontSize: 16 }}>🎉 ไม่มีนักเรียนเข้าเกณฑ์กลุ่มเสี่ยง</div>
         ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', whiteSpace: 'nowrap', fontSize: 13 }}>
             <thead>
               <tr style={{ borderBottom: '1px solid #30363d', background: '#0d1117' }}>
                 {['เลขที่','ชื่อ-สกุล','ชั้น/ห้อง','ขาด','อัตราขาด','สาย','มาปกติ'].map(h => (
